@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Boost Manager Pro</title>
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #0f0f12; color: white; display: flex; flex-direction: column; align-items: center; padding: 40px 20px; margin: 0; }
+        .calc-card { background: #18181b; padding: 30px; border-radius: 20px; border: 1px solid #27272a; width: 100%; max-width: 450px; box-shadow: 0 20px 50px rgba(0,0,0,0.7); z-index: 2; }
+        h2 { text-align: center; color: #ff4b2b; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 25px; margin-top: 0; }
+        
+        .mode-toggle, .calc-type-toggle { display: flex; gap: 8px; margin-bottom: 20px; background: #27272a; padding: 4px; border-radius: 10px; }
+        .mode-btn { flex: 1; padding: 10px; border: none; border-radius: 8px; cursor: pointer; background: transparent; color: #a1a1aa; transition: 0.3s; font-weight: 600; font-size: 14px; }
+        .active { background: #ff4b2b; color: white; }
+
+        .input-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 8px; font-size: 0.85em; color: #71717a; }
+        input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid #3f3f46; background: #121214; color: white; box-sizing: border-box; font-size: 16px; outline: none; transition: 0.2s; }
+        input:focus { border-color: #ff4b2b; box-shadow: 0 0 0 2px rgba(255, 75, 43, 0.2); }
+
+        .result { margin-top: 25px; padding: 20px; background: linear-gradient(145deg, #27272a, #18181b); border-radius: 12px; text-align: center; border: 1px solid #3f3f46; }
+        .price-label { font-size: 0.9em; color: #a1a1aa; margin-bottom: 5px; }
+        .price { font-size: 32px; font-weight: 800; color: #ff4b2b; }
+        .wins-est { font-size: 0.8em; color: #71717a; margin-top: 5px; }
+
+        .view-price-btn { margin-top: 20px; background: none; border: 1px solid #3f3f46; color: #71717a; padding: 10px 20px; border-radius: 8px; cursor: pointer; transition: 0.3s; width: 100%; }
+        .view-price-btn:hover { border-color: #ff4b2b; color: white; }
+
+        /* Таблица прайса */
+        #priceModal { display: none; margin-top: 30px; width: 100%; max-width: 450px; background: #18181b; border-radius: 15px; border: 1px solid #27272a; padding: 20px; box-sizing: border-box; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+        th { text-align: left; color: #71717a; padding: 8px; border-bottom: 1px solid #27272a; }
+        td { padding: 8px; border-bottom: 1px solid #1f1f22; }
+        .tr-head { background: #27272a; }
+    </style>
+</head>
+<body>
+
+<div class="calc-card">
+    <h2>Boost Manager</h2>
+    
+    <div class="mode-toggle">
+        <button class="mode-btn active" id="soloBtn" onclick="setMode('solo')">Solo Boost</button>
+        <button class="mode-btn" id="partyBtn" onclick="setMode('party')">Party Boost</button>
+    </div>
+
+    <div class="calc-type-toggle">
+        <button class="mode-btn active" id="typeWinBtn" onclick="setType('wins')">По победам</button>
+        <button class="mode-btn" id="typeRangeBtn" onclick="setType('range')">ELO (От-До)</button>
+    </div>
+
+    <div class="input-group">
+        <label>Текущее ELO</label>
+        <input type="number" id="startElo" placeholder="Например: 1500" oninput="calculate()">
+    </div>
+
+    <div id="targetGroup" class="input-group" style="display:none;">
+        <label>Желаемое ELO</label>
+        <input type="number" id="targetElo" placeholder="Например: 2000" oninput="calculate()">
+    </div>
+
+    <div id="winsGroup" class="input-group">
+        <label>Количество побед</label>
+        <input type="number" id="winsCount" value="1" min="1" oninput="calculate()">
+    </div>
+
+    <div class="result">
+        <div class="price-label">Итоговая стоимость</div>
+        <div class="price"><span id="totalPrice">0</span> ₽</div>
+        <div id="estWins" class="wins-est" style="display:none;">~ 0 побед</div>
+    </div>
+
+    <button class="view-price-btn" onclick="togglePriceList()">Показать весь прайс-лист</button>
+</div>
+
+<div id="priceModal">
+    <h3 style="text-align:center; margin-top:0;">Прайс-лист (за 1 победу)</h3>
+    <table id="priceTable">
+        <thead>
+            <tr>
+                <th>Диапазон ELO</th>
+                <th>Solo</th>
+                <th>Party</th>
+            </tr>
+        </thead>
+        <tbody id="priceTableBody">
+            </tbody>
+    </table>
+</div>
+
+<script>
+    let mode = 'solo';
+    let calcType = 'wins';
+
+    const prices = {
+        solo: [
+            { max: 500, p: 80 }, { max: 750, p: 90 }, { max: 900, p: 100 },
+            { max: 1050, p: 110 }, { max: 1200, p: 125 }, { max: 1350, p: 135 },
+            { max: 1530, p: 165 }, { max: 1750, p: 210 }, { max: 2000, p: 240 },
+            { max: 2100, p: 275 }, { max: 2200, p: 305 }, { max: 2300, p: 325 },
+            { max: 2400, p: 360 }, { max: 2500, p: 415 }, { max: 2600, p: 480 },
+            { max: 2700, p: 525 }, { max: 2800, p: 600 }, { max: 2900, p: 860 },
+            { max: 3000, p: 1060 }, { max: 3100, p: 1430 }, { max: 3200, p: 1690 },
+            { max: 3300, p: 1950 }, { max: 3400, p: 2145 }, { max: 3500, p: 2390 },
+            { max: 3600, p: 2730 }, { max: 3700, p: 2860 }, { max: 3800, p: 3185 },
+            { max: 4000, p: 4420 }
+        ],
+        party: [
+            { max: 500, p: 105 }, { max: 750, p: 115 }, { max: 900, p: 135 },
+            { max: 1050, p: 155 }, { max: 1200, p: 170 }, { max: 1350, p: 190 },
+            { max: 1530, p: 215 }, { max: 1750, p: 260 }, { max: 2000, p: 320 },
+            { max: 2100, p: 405 }, { max: 2200, p: 475 }, { max: 2300, p: 540 },
+            { max: 2400, p: 570 }, { max: 2500, p: 650 }, { max: 2600, p: 760 },
+            { max: 2700, p: 830 }, { max: 2800, p: 970 }, { max: 2900, p: 1145 },
+            { max: 3000, p: 1665 }
+        ]
+    };
+
+    function setMode(m) {
+        mode = m;
+        document.getElementById('soloBtn').classList.toggle('active', m === 'solo');
+        document.getElementById('partyBtn').classList.toggle('active', m === 'party');
+        calculate();
+    }
+
+    function setType(t) {
+        calcType = t;
+        document.getElementById('typeWinBtn').classList.toggle('active', t === 'wins');
+        document.getElementById('typeRangeBtn').classList.toggle('active', t === 'range');
+        document.getElementById('targetGroup').style.display = t === 'range' ? 'block' : 'none';
+        document.getElementById('winsGroup').style.display = t === 'wins' ? 'block' : 'none';
+        document.getElementById('estWins').style.display = t === 'range' ? 'block' : 'none';
+        calculate();
+    }
+
+    function getPriceForElo(elo, currentMode) {
+        const list = prices[currentMode];
+        for (let item of list) {
+            if (elo <= item.max) return item.p;
+        }
+        return list[list.length - 1].p;
+    }
+
+    function calculate() {
+        const start = parseInt(document.getElementById('startElo').value) || 0;
+        let total = 0;
+
+        if (calcType === 'wins') {
+            const wins = parseInt(document.getElementById('winsCount').value) || 0;
+            total = getPriceForElo(start, mode) * wins;
+        } else {
+            const target = parseInt(document.getElementById('targetElo').value) || 0;
+            if (target > start) {
+                const estimatedWins = Math.ceil((target - start) / 25);
+                document.getElementById('estWins').innerText = `~ потребуется ${estimatedWins} побед`;
+                let tempElo = start;
+                for (let i = 0; i < estimatedWins; i++) {
+                    total += getPriceForElo(tempElo, mode);
+                    tempElo += 25;
+                }
+            }
+        }
+        document.getElementById('totalPrice').innerText = Math.round(total).toLocaleString();
+    }
+
+    function togglePriceList() {
+        const modal = document.getElementById('priceModal');
+        const btn = document.querySelector('.view-price-btn');
+        if (modal.style.display === 'block') {
+            modal.style.display = 'none';
+            btn.innerText = 'Показать весь прайс-лист';
+        } else {
+            modal.style.display = 'block';
+            btn.innerText = 'Скрыть прайс-лист';
+            renderTable();
+        }
+    }
+
+    function renderTable() {
+        const tbody = document.getElementById('priceTableBody');
+        tbody.innerHTML = '';
+        
+        // Берем самый длинный список (Solo) для построения строк
+        prices.solo.forEach((item, index) => {
+            const range = index === 0 ? `0 - ${item.max}` : `${prices.solo[index-1].max + 1} - ${item.max}`;
+            const partyPrice = getPriceForElo(item.max, 'party');
+            const row = `<tr>
+                <td>${range}</td>
+                <td style="color:#fff">${item.p} ₽</td>
+                <td style="color:#ff4b2b">${item.max > 3000 ? '—' : partyPrice + ' ₽'}</td>
+            </tr>`;
+            tbody.innerHTML += row;
+        });
+    }
+</script>
+
+</body>
+</html>
